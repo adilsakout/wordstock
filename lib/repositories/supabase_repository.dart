@@ -106,6 +106,10 @@ class SupabaseRepository {
       );
       _logger.i('Supabase initialized successfully');
       _isInitialized = true;
+      // chat-completion rejects the public anon key. Sign in before the
+      // first request so we have a user JWT even if connectivity never
+      // changes after launch.
+      await _trySignIn();
       _setupConnectivityListener();
     } catch (e, stackTrace) {
       _logger.e(
