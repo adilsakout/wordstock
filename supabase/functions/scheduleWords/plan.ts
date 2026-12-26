@@ -1,8 +1,9 @@
 export type NotificationType =
   | "daily_reminder"
-  | "practice_reminder"
   | "new_word"
-  | "streak_reminder";
+  | "streak_reminder"
+  | "recall_word"
+  | "come_back";
 
 export interface Profile {
   user_id: string;
@@ -15,14 +16,18 @@ export interface Profile {
   streak_reminder_enabled: boolean | null;
 }
 
-export interface Word {
-  word: string;
-  definition: string;
+/** Words chosen for one person by the notification_words database function. */
+export interface Picks {
+  /** One they have not seen, at their level. */
+  fresh: { id: string; word: string; definition: string } | null;
+  /** One they have seen. */
+  recall: { id: string; word: string } | null;
 }
 
 export interface Planned {
   user_id: string;
   notification_type: NotificationType;
+  word_id: string | null;
   word: string | null;
   definition: string | null;
   scheduled_at: string;
@@ -86,43 +91,68 @@ export function nextOccurrence(
   return { at: on(tomorrow), localDate: tomorrow };
 }
 
-/** At most one word and one reminder per person. */
+/** Whether someone away this long hears from us on this day. */
+function isQuietDay(daysAway: number): boolean {
+  if (daysAway > 90) return true;
+  if (daysAway > 30) return daysAway % 7 !== 1; // Once a week.
+  return daysAway % 7 !== 1 && daysAway % 7 !== 4; // Twice a week.
+}
+
+/**
+ * At most one word and one reminder per person. Someone away for more than a
+ * week gets a single message, and less and less often.
+ */
 export function planFor(
   user: Profile,
-  words: Word[],
+  picks: Picks,
   now: Date,
   random: () => number = Math.random,
 ): Planned[] {
+  if (!user.last_active_date) return [];
   const zone = validZone(user.time_zone);
   const plan: Planned[] = [];
-  const add = (type: NotificationType, hour: number, minute = 0, word: Word | null = null) => {
+  const add = (
+    type: NotificationType,
+    hour: number,
+    minute = 0,
+    word: { id: string; word: string; definition?: string } | null = null,
+  ) => {
     const next = nextOccurrence(zone, hour, minute, now);
     plan.push({
       user_id: user.user_id,
       notification_type: type,
+      word_id: word?.id ?? null,
       word: word?.word ?? null,
       definition: word?.definition ?? null,
       scheduled_at: next.at.toISOString(),
       local_date: next.localDate,
     });
   };
+  // Between 9:00 and 20:59.
+  const addNewWord = () =>
+    add("new_word", 9 + Math.floor(random() * 12), Math.floor(random() * 60), picks.fresh);
+  const wantsNewWord = user.new_word_notification_enabled && picks.fresh !== null;
 
-  if (user.new_word_notification_enabled && words.length > 0) {
-    // Between 9:00 and 20:59.
-    const hour = 9 + Math.floor(random() * 12);
-    const minute = Math.floor(random() * 60);
-    add("new_word", hour, minute, words[Math.floor(random() * words.length)]);
+  const lastActive = localDate(zone, new Date(user.last_active_date));
+  const evening = nextOccurrence(zone, 18, 0, now).localDate;
+  const daysAway = (Date.parse(evening) - Date.parse(lastActive)) / DAY;
+
+  if (daysAway > 7) {
+    if (isQuietDay(daysAway)) return [];
+    if (user.practice_reminder_enabled) {
+      if (picks.recall) add("recall_word", 18, 0, picks.recall);
+      else add("come_back", 18);
+    } else if (wantsNewWord) addNewWord();
+    else if (user.daily_reminder_enabled) add("daily_reminder", 9);
+    return plan;
   }
 
-  const lastActive = user.last_active_date
-    ? localDate(zone, new Date(user.last_active_date))
-    : null;
+  if (wantsNewWord) addNewWord();
+
   const streakDay = nextOccurrence(zone, 20, 0, now).localDate;
   const isStreakAtRisk = (user.daily_streak ?? 0) > 0 && lastActive === addDays(streakDay, -1);
-  const isAway = lastActive === null || lastActive < addDays(localDate(zone, now), -1);
-
   if (user.streak_reminder_enabled && isStreakAtRisk) add("streak_reminder", 20);
-  else if (user.practice_reminder_enabled && isAway) add("practice_reminder", 18);
+  else if (user.practice_reminder_enabled && picks.recall) add("recall_word", 18, 0, picks.recall);
   else if (user.daily_reminder_enabled) add("daily_reminder", 9);
 
   return plan;

@@ -8,6 +8,7 @@ const due = (over: Partial<Due> = {}, settings: Partial<Due["user_profiles"]> = 
   notification_type: "daily_reminder",
   word: null,
   definition: null,
+  local_date: "2026-12-26",
   user_profiles: {
     notifications_enabled: true,
     daily_reminder_enabled: true,
@@ -16,6 +17,7 @@ const due = (over: Partial<Due> = {}, settings: Partial<Due["user_profiles"]> = 
     streak_reminder_enabled: true,
     last_active_date: null,
     time_zone: "UTC",
+    daily_streak: 0,
     onesignal_id: null,
     ...settings,
   },
@@ -41,6 +43,33 @@ Deno.test("a new word uses the word and its meaning", () => {
   assertEquals([body.headings.en, body.contents.en], ["apt", "fitting"]);
 });
 
+Deno.test("the streak message shows the real number of days", () => {
+  const streak = (days: number) =>
+    pushBody(due({ notification_type: "streak_reminder" }, { daily_streak: days }), "app").headings;
+  assertEquals(streak(6).en, "Keep your 6-day streak 🔥");
+  assertEquals(streak(6).fr, "Gardez votre série de 6 jours 🔥");
+  assertEquals(streak(1).en, "Your streak has started 🔥");
+});
+
+Deno.test("asks about the word, in every language", () => {
+  const row = due({ notification_type: "recall_word", word: "$& apt", local_date: "2026-12-27" });
+  const { headings } = pushBody(row, "app");
+  assertEquals(headings.en, "Do you remember “$& apt”?");
+  for (const text of Object.values(headings)) assertEquals(text.includes("$& apt"), true);
+});
+
+Deno.test("the wording changes from one day to the next", () => {
+  const on = (local_date: string) =>
+    pushBody(due({ notification_type: "recall_word", word: "apt", local_date }), "app").headings.en;
+  assertEquals(on("2026-12-26") === on("2026-12-27"), false);
+  assertEquals(on("2026-12-26"), on("2026-12-28"));
+});
+
+Deno.test("rows planned before this version still get a true message", () => {
+  const body = pushBody(due({ notification_type: "practice_reminder" }), "app");
+  assertEquals(body.headings.en, "Got a minute for a new word?");
+});
+
 Deno.test("respects switches turned off after planning", () => {
   assertEquals(shouldSend(due(), now), true);
   assertEquals(shouldSend(due({}, { notifications_enabled: false }), now), false);
@@ -51,6 +80,8 @@ Deno.test("does not nag someone who already practised today", () => {
   const active = { last_active_date: "2026-12-26T08:00:00Z" };
   assertEquals(shouldSend(due({ notification_type: "streak_reminder" }, active), now), false);
   assertEquals(shouldSend(due({ notification_type: "practice_reminder" }, active), now), false);
+  assertEquals(shouldSend(due({ notification_type: "recall_word" }, active), now), false);
+  assertEquals(shouldSend(due({ notification_type: "come_back" }, active), now), false);
   assertEquals(shouldSend(due({ notification_type: "new_word" }, active), now), true);
 });
 

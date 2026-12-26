@@ -25,7 +25,7 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await supabase
       .from("word_notifications")
       .select(
-        "id, user_id, notification_type, word, definition, user_profiles!inner(notifications_enabled, daily_reminder_enabled, practice_reminder_enabled, new_word_notification_enabled, streak_reminder_enabled, last_active_date, time_zone, onesignal_id)",
+        "id, user_id, notification_type, word, definition, local_date, user_profiles!inner(notifications_enabled, daily_reminder_enabled, practice_reminder_enabled, new_word_notification_enabled, streak_reminder_enabled, last_active_date, time_zone, daily_streak, onesignal_id)",
       )
       .is("attempted_at", null)
       .lte("scheduled_at", now.toISOString())

@@ -1,10 +1,12 @@
 import { createClient } from "jsr:@supabase/supabase-js";
-import { planFor, type Planned, type Profile, type Word } from "./plan.ts";
+import { type Picks, type Planned, planFor, type Profile } from "./plan.ts";
 
 // Only people seen this recently are written to. Raise it to reach more.
 const ACTIVE_WITHIN_DAYS = 90;
-const KEEP_DAYS = 14;
-const PAGE = 1000; // The API never returns more rows than this.
+// A word is not sent to the same person again while its row is kept.
+const KEEP_DAYS = 60;
+const PAGE = 200; // Words are chosen per person, so keep each round short.
+const NO_PICKS: Picks = { fresh: null, recall: null };
 const DAY = 24 * 60 * 60 * 1000;
 // PostgREST puts `.in()` values in the URL. A page of UUID user ids overshoots
 // the hosted gateway limit (~16KB); a few hundred is already too many.
@@ -37,12 +39,6 @@ Deno.serve(async (req: Request) => {
       .lt("scheduled_at", daysAgo(KEEP_DAYS));
     if (cleanupError) console.error("❌ Cleanup failed:", cleanupError.message);
 
-    const { data: words, error: wordError } = await supabase
-      .from("words")
-      .select("word, definition")
-      .limit(PAGE);
-    if (wordError) throw new Error(`words: ${wordError.message}`);
-
     let users = 0;
     let planned = 0;
     let after: string | null = null;
@@ -62,8 +58,15 @@ Deno.serve(async (req: Request) => {
       const page = (data ?? []) as Profile[];
       if (page.length === 0) break;
 
+      const { data: words, error: wordError } = await supabase
+        .rpc("notification_words", { p_user_ids: page.map((user) => user.user_id) });
+      if (wordError) throw new Error(`notification_words: ${wordError.message}`);
+      const picks = new Map<string, Picks>(
+        ((words ?? []) as (Picks & { user_id: string })[]).map((row) => [row.user_id, row]),
+      );
+
       const rows: Planned[] = page.flatMap((user) =>
-        planFor(user, (words ?? []) as Word[], now)
+        planFor(user, picks.get(user.user_id) ?? NO_PICKS, now)
       );
       const userIds = page.map((user) => user.user_id);
       // Cutoffs are taken per page so a long run does not delete rows that

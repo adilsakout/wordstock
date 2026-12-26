@@ -1,9 +1,18 @@
+import { MESSAGES, type Texts } from "./messages.ts";
+
 export interface Due {
   id: string;
   user_id: string;
-  notification_type: "daily_reminder" | "practice_reminder" | "new_word" | "streak_reminder";
+  notification_type:
+    | "daily_reminder"
+    | "practice_reminder"
+    | "new_word"
+    | "streak_reminder"
+    | "recall_word"
+    | "come_back";
   word: string | null;
   definition: string | null;
+  local_date: string | null;
   user_profiles: {
     notifications_enabled: boolean | null;
     daily_reminder_enabled: boolean | null;
@@ -12,6 +21,7 @@ export interface Due {
     streak_reminder_enabled: boolean | null;
     last_active_date: string | null;
     time_zone: string | null;
+    daily_streak: number | null;
     onesignal_id: string | null;
   };
 }
@@ -33,33 +43,39 @@ export interface Deps {
 
 const PARALLEL = 20;
 
-function content(row: Due): { heading: string; body: string } {
+function fill(texts: Texts, values: Record<string, string>): Texts {
+  const filled = Object.entries(texts).map(([language, text]) => [
+    language,
+    text.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all),
+  ]);
+  return Object.fromEntries(filled);
+}
+
+function messageFor(row: Due): { title: Texts; text: Texts } {
+  // The wording alternates from one day to the next.
+  const isEven = Math.floor(Date.parse(row.local_date ?? "1970-01-01") / 86_400_000) % 2 === 0;
   switch (row.notification_type) {
-    case "daily_reminder":
-      return {
-        heading: "Daily Practice Reminder 📚",
-        body: "Time to expand your vocabulary! Start your daily practice session now.",
-      };
-    case "practice_reminder":
-      return {
-        heading: "Don't Break Your Streak! 🔥",
-        body: "You haven't practiced recently. Keep your learning momentum going!",
-      };
     case "new_word":
+      // Definitions are only in English.
       return {
-        heading: row.word || "New Word",
-        body: row.definition || "Learn a new word today!",
+        title: { en: row.word || "New word" },
+        text: { en: row.definition || "Learn a new word today!" },
       };
     case "streak_reminder":
-      return {
-        heading: "Streak Alert! ⚡",
-        body: "Your learning streak is at risk! Practice now to keep it alive.",
-      };
+      return (row.user_profiles.daily_streak ?? 0) > 1 ? MESSAGES.streak_days : MESSAGES.streak_new;
+    case "recall_word":
+      return isEven ? MESSAGES.recall_a : MESSAGES.recall_b;
+    case "daily_reminder":
+      return isEven ? MESSAGES.daily_a : MESSAGES.daily_b;
+    case "practice_reminder": // No longer planned, but some may still be waiting.
+    case "come_back":
+      return MESSAGES.come_back;
   }
 }
 
 export function pushBody(row: Due, appId: string) {
-  const { heading, body } = content(row);
+  const { title, text } = messageFor(row);
+  const values = { word: row.word ?? "", days: String(row.user_profiles.daily_streak ?? 0) };
   return {
     app_id: appId,
     include_aliases: {
@@ -71,8 +87,8 @@ export function pushBody(row: Due, appId: string) {
       external_id: [row.user_id.toLowerCase(), row.user_id.toUpperCase()],
     },
     target_channel: "push",
-    headings: { en: heading },
-    contents: { en: body },
+    headings: fill(title, values),
+    contents: fill(text, values),
     // A repeat of the same row is not delivered twice.
     idempotency_key: row.id,
   };
@@ -98,6 +114,8 @@ export function shouldSend(row: Due, now: Date): boolean {
     case "daily_reminder":
       return profile.daily_reminder_enabled === true;
     case "practice_reminder":
+    case "recall_word":
+    case "come_back":
       return profile.practice_reminder_enabled === true && !isActiveToday(profile, now);
     case "new_word":
       return profile.new_word_notification_enabled === true;
