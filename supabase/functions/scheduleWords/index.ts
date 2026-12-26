@@ -55,8 +55,19 @@ Deno.serve(async (req: Request) => {
       if (page.length === 0) break;
 
       const rows: Planned[] = page.flatMap((user) => planFor(user, (words ?? []) as Word[], now));
+      // Upsert only conflicts on the same local_date. A rerun after the next
+      // time moved to another day, or after a timezone change, would otherwise
+      // leave both the old row and the new one eligible to send. Already-due
+      // rows stay: this planner never recreates a time that has passed.
+      const { error: replaceError } = await supabase
+        .from("word_notifications")
+        .delete()
+        .in("user_id", page.map((user) => user.user_id))
+        .is("attempted_at", null)
+        .gt("scheduled_at", now.toISOString());
+      if (replaceError) throw new Error(`replace: ${replaceError.message}`);
       for (let i = 0; i < rows.length; i += PAGE) {
-        // A second run on the same day adds nothing.
+        // A second run on the same day adds nothing once the old row is gone.
         const { error: insertError } = await supabase
           .from("word_notifications")
           .upsert(rows.slice(i, i + PAGE), {

@@ -16,6 +16,7 @@ const due = (over: Partial<Due> = {}, settings: Partial<Due["user_profiles"]> = 
     streak_reminder_enabled: true,
     last_active_date: null,
     time_zone: "UTC",
+    onesignal_id: null,
     ...settings,
   },
   ...over,
@@ -28,6 +29,11 @@ Deno.test("addresses the person by Supabase user id, on push only", () => {
   assertEquals(body.target_channel, "push");
   assertEquals(body.idempotency_key, "n1");
   assertEquals("include_subscription_ids" in body, false);
+});
+
+Deno.test("also addresses a stored OneSignal id when the alias was never linked", () => {
+  const body = pushBody(due({}, { onesignal_id: "os1" }), "app");
+  assertEquals(body.include_aliases, { external_id: ["u1", "U1"], onesignal_id: ["os1"] });
 });
 
 Deno.test("a new word uses the word and its meaning", () => {
@@ -104,9 +110,20 @@ Deno.test("keeps going while pages are full", async () => {
   assertEquals(fetches(), 3);
 });
 
-Deno.test("stops after a page with retries, so it cannot loop forever", async () => {
+Deno.test("does not fetch the same retries forever", async () => {
   const same = [due({ id: "a" })];
   const { deps, fetches } = setup([same, same, same], () => ({ kind: "retry", error: "503" }));
   assertEquals((await sendDue(deps, now, 1)).retry, 1);
-  assertEquals(fetches(), 1);
+  assertEquals(fetches(), 2);
+});
+
+Deno.test("later pages are still sent when an earlier row is retried", async () => {
+  const a = due({ id: "a" });
+  const b = due({ id: "b" });
+  const { deps, sent } = setup(
+    [[a], [a, b]],
+    (n) => n.id === "a" ? { kind: "retry", error: "503" } : { kind: "sent" },
+  );
+  assertEquals(await sendDue(deps, now, 1), { sent: 1, failed: 0, skipped: 0, retry: 1 });
+  assertEquals(sent, ["a", "b"]);
 });

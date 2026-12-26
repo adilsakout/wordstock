@@ -38,10 +38,13 @@ class SupabaseRepository {
       final currentUser = client.auth.currentUser;
       if (currentUser == null) {
         await client.auth.signInAnonymously();
-        await _saveUserIdToOneSignal();
         await _saveUserIdToPosthog();
         _logger.i('Signed in anonymously after connection restored');
       }
+      // sendWords addresses people by this alias. Restored sessions skip
+      // signInAnonymously, and a failed login still stores onesignal_id, so
+      // login must run whenever we already have a user.
+      await _saveUserIdToOneSignal();
     } catch (e, stackTrace) {
       _logger.e(
         'Failed to sign in after connection restored',

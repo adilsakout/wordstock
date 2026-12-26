@@ -25,12 +25,13 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await supabase
       .from("word_notifications")
       .select(
-        "id, user_id, notification_type, word, definition, user_profiles!inner(notifications_enabled, daily_reminder_enabled, practice_reminder_enabled, new_word_notification_enabled, streak_reminder_enabled, last_active_date, time_zone)",
+        "id, user_id, notification_type, word, definition, user_profiles!inner(notifications_enabled, daily_reminder_enabled, practice_reminder_enabled, new_word_notification_enabled, streak_reminder_enabled, last_active_date, time_zone, onesignal_id)",
       )
       .is("attempted_at", null)
       .lte("scheduled_at", now.toISOString())
       .gt("scheduled_at", new Date(now.getTime() - WINDOW_HOURS * 3_600_000).toISOString())
-      .order("scheduled_at", { ascending: false })
+      // Oldest first: the two-hour window drops those rows first.
+      .order("scheduled_at", { ascending: true })
       .limit(PAGE);
     if (error) throw new Error(`fetch: ${error.message}`);
     return (data ?? []) as unknown as Due[];

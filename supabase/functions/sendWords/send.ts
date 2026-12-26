@@ -12,6 +12,7 @@ export interface Due {
     streak_reminder_enabled: boolean | null;
     last_active_date: string | null;
     time_zone: string | null;
+    onesignal_id: string | null;
   };
 }
 
@@ -24,7 +25,7 @@ export type Outcome =
 export type Totals = Record<Outcome["kind"], number>;
 
 export interface Deps {
-  /** Due rows nobody has handled yet, newest first. */
+  /** Due rows nobody has handled yet, oldest first. */
   fetchDue: () => Promise<Due[]>;
   push: (row: Due) => Promise<Outcome>;
   save: (id: string, outcome: Outcome) => Promise<void>;
@@ -59,11 +60,19 @@ function content(row: Due): { heading: string; body: string } {
 
 export function pushBody(row: Due, appId: string) {
   const { heading, body } = content(row);
-  return {
-    app_id: appId,
+  const aliases: Record<string, string[]> = {
     // Both apps call OneSignal.login with the Supabase user id: Flutter in
     // lowercase, the native app in capitals. OneSignal tells them apart.
-    include_aliases: { external_id: [row.user_id.toLowerCase(), row.user_id.toUpperCase()] },
+    external_id: [row.user_id.toLowerCase(), row.user_id.toUpperCase()],
+  };
+  // Restored sessions may never have called login, so the alias is missing.
+  // The stored OneSignal user id still finds those people.
+  if (row.user_profiles.onesignal_id) {
+    aliases.onesignal_id = [row.user_profiles.onesignal_id];
+  }
+  return {
+    app_id: appId,
+    include_aliases: aliases,
     target_channel: "push",
     headings: { en: heading },
     contents: { en: body },
@@ -111,16 +120,21 @@ export function readReply(status: number, reply: { id?: string; errors?: unknown
 
 export async function sendDue(deps: Deps, now: Date, pageSize: number): Promise<Totals> {
   const totals: Totals = { sent: 0, skipped: 0, failed: 0, retry: 0 };
+  const seen = new Set<string>();
   while (true) {
     const page = await deps.fetchDue();
-    for (let i = 0; i < page.length; i += PARALLEL) {
-      await Promise.all(page.slice(i, i + PARALLEL).map(async (row) => {
+    const fresh = page.filter((row) => !seen.has(row.id));
+    // Retries stay due. Ignore ones we already tried this run so later
+    // pages can still be sent instead of looping on the same rows.
+    if (fresh.length === 0) return totals;
+    for (let i = 0; i < fresh.length; i += PARALLEL) {
+      await Promise.all(fresh.slice(i, i + PARALLEL).map(async (row) => {
+        seen.add(row.id);
         const outcome: Outcome = shouldSend(row, now) ? await deps.push(row) : { kind: "skipped" };
         totals[outcome.kind] += 1;
         if (outcome.kind !== "retry") await deps.save(row.id, outcome);
       }));
     }
-    // Rows to retry are still due, so fetching again would return them forever.
-    if (page.length < pageSize || totals.retry > 0) return totals;
+    if (page.length < pageSize) return totals;
   }
 }
