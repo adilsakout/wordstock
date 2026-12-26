@@ -14,7 +14,7 @@ export const MESSAGES = {
       hi: "अपनी {days} दिन की स्ट्रीक बनाए रखें 🔥",
       ko: "{days}일 연속 기록을 이어 가세요 🔥",
       "zh-Hant": "保持你的 {days} 天連續紀錄 🔥",
-      "zh-Hans": "保持你的 {days} 天連續紀錄 🔥",
+      "zh-Hans": "保持你的 {days} 天连续纪录 🔥",
     },
     text: {
       en: "Open Wordstock today and learn a word to keep it going.",
@@ -24,7 +24,7 @@ export const MESSAGES = {
       hi: "इसे जारी रखने के लिए आज Wordstock खोलें और एक शब्द सीखें।",
       ko: "오늘 Wordstock을 열고 단어 하나를 배워 기록을 이어 가세요.",
       "zh-Hant": "今天打開 Wordstock 學一個單字，讓紀錄繼續。",
-      "zh-Hans": "今天打開 Wordstock 學一個單字，讓紀錄繼續。",
+      "zh-Hans": "今天打开 Wordstock 学一个单词，让纪录继续。",
     },
   },
   streak_new: {
@@ -36,7 +36,7 @@ export const MESSAGES = {
       hi: "आपकी स्ट्रीक शुरू हो गई है 🔥",
       ko: "연속 기록이 시작됐어요 🔥",
       "zh-Hant": "你的連續紀錄開始了 🔥",
-      "zh-Hans": "你的連續紀錄開始了 🔥",
+      "zh-Hans": "你的连续纪录开始了 🔥",
     },
     text: {
       en: "Come back today and learn a word to keep it going.",
@@ -46,7 +46,7 @@ export const MESSAGES = {
       hi: "इसे जारी रखने के लिए आज वापस आएँ और एक शब्द सीखें।",
       ko: "오늘 다시 와서 단어 하나를 배우고 기록을 이어 가세요.",
       "zh-Hant": "今天再回來學一個單字，讓紀錄繼續。",
-      "zh-Hans": "今天再回來學一個單字，讓紀錄繼續。",
+      "zh-Hans": "今天再回来学一个单词，让纪录继续。",
     },
   },
   recall_a: {
@@ -58,7 +58,7 @@ export const MESSAGES = {
       hi: "क्या आपको “{word}” याद है?",
       ko: "“{word}”, 기억나세요?",
       "zh-Hant": "還記得「{word}」嗎？",
-      "zh-Hans": "還記得「{word}」嗎？",
+      "zh-Hans": "还记得「{word}」吗？",
     },
     text: {
       en: "Say its meaning in your head. A quick practice keeps your words fresh.",
@@ -68,7 +68,7 @@ export const MESSAGES = {
       hi: "मन में इसका अर्थ सोचें। थोड़ा अभ्यास शब्दों को याद रखने में मदद करता है।",
       ko: "뜻을 떠올려 보세요. 짧은 연습이 단어를 오래 기억하게 도와줘요.",
       "zh-Hant": "在心裡說出它的意思。快速練習一下，記得更牢。",
-      "zh-Hans": "在心裡說出它的意思。快速練習一下，記得更牢。",
+      "zh-Hans": "在心里说出它的意思。快速练习一下，记得更牢。",
     },
   },
   recall_b: {
@@ -80,7 +80,7 @@ export const MESSAGES = {
       hi: "“{word}” का मतलब क्या है?",
       ko: "“{word}”, 무슨 뜻일까요?",
       "zh-Hant": "「{word}」是什麼意思？",
-      "zh-Hans": "「{word}」是什麼意思？",
+      "zh-Hans": "「{word}」是什么意思？",
     },
     text: {
       en: "You’ve seen this one before. See if it stuck.",
@@ -90,7 +90,7 @@ export const MESSAGES = {
       hi: "यह शब्द आप पहले देख चुके हैं। देखें कि याद है या नहीं।",
       ko: "전에 본 단어예요. 아직 기억하는지 확인해 보세요.",
       "zh-Hant": "你看過這個單字，看看還記不記得。",
-      "zh-Hans": "你看過這個單字，看看還記不記得。",
+      "zh-Hans": "你看过这个单词，看看还记不记得。",
     },
   },
   come_back: {
@@ -102,7 +102,7 @@ export const MESSAGES = {
       hi: "एक नए शब्द के लिए एक मिनट है?",
       ko: "새 단어 하나, 1분만 어때요?",
       "zh-Hant": "有一分鐘學個新單字嗎？",
-      "zh-Hans": "有一分鐘學個新單字嗎？",
+      "zh-Hans": "有一分钟学个新单词吗？",
     },
     text: {
       en: "Bo has words for your level, whenever you’re ready.",
@@ -112,7 +112,7 @@ export const MESSAGES = {
       hi: "Bo के पास आपके स्तर के शब्द हैं, जब भी आप तैयार हों।",
       ko: "Bo가 내 수준에 맞는 단어를 준비해 뒀어요. 언제든 오세요.",
       "zh-Hant": "Bo 準備了適合你程度的單字，隨時等你來。",
-      "zh-Hans": "Bo 準備了適合你程度的單字，隨時等你來。",
+      "zh-Hans": "Bo 准备了适合你程度的单词，随时等你来。",
     },
   },
   daily_a: {
@@ -124,7 +124,7 @@ export const MESSAGES = {
       hi: "आज के शब्दों का समय 📚",
       ko: "오늘의 단어를 배울 시간이에요 📚",
       "zh-Hant": "今日單字時間 📚",
-      "zh-Hans": "今日單字時間 📚",
+      "zh-Hans": "今日单词时间 📚",
     },
     text: {
       en: "A few minutes is enough to learn something new.",
@@ -134,7 +134,7 @@ export const MESSAGES = {
       hi: "कुछ नया सीखने के लिए बस कुछ मिनट काफ़ी हैं।",
       ko: "몇 분이면 새로운 것을 배울 수 있어요.",
       "zh-Hant": "只要幾分鐘，就能學到新東西。",
-      "zh-Hans": "只要幾分鐘，就能學到新東西。",
+      "zh-Hans": "只要几分钟，就能学到新东西。",
     },
   },
   daily_b: {
@@ -146,7 +146,7 @@ export const MESSAGES = {
       hi: "थोड़े अभ्यास के लिए तैयार हैं?",
       ko: "잠깐 연습해 볼까요?",
       "zh-Hant": "準備好快速練習了嗎？",
-      "zh-Hans": "準備好快速練習了嗎？",
+      "zh-Hans": "准备好快速练习了吗？",
     },
     text: {
       en: "One short round with Bo is all it takes.",
@@ -156,7 +156,7 @@ export const MESSAGES = {
       hi: "Bo के साथ एक छोटा राउंड ही काफ़ी है।",
       ko: "Bo와 짧게 한 판이면 충분해요.",
       "zh-Hant": "和 Bo 練習一小回合就夠了。",
-      "zh-Hans": "和 Bo 練習一小回合就夠了。",
+      "zh-Hans": "和 Bo 练习一小回合就够了。",
     },
   },
 } satisfies Record<string, { title: Texts; text: Texts }>;
