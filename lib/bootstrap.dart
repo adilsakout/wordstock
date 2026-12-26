@@ -89,6 +89,15 @@ Future<void> bootstrap(FutureOr<Widget> Function() builder) async {
 
   await RcRepository().initPlatformState();
 
+  // OneSignal.login is called during anonymous sign-in. On Android, the
+  // pinned 5.3.0 SDK fails login if initialize has not run yet, and that
+  // failure also skips Purchases.logIn. Init OneSignal first so a fresh
+  // launch can link notification and RevenueCat identities.
+  if (kDebugMode) {
+    await OneSignal.Debug.setLogLevel(OSLogLevel.verbose);
+  }
+  OneSignal.initialize(dotenv.env['ONESIGNAL_APP_ID']!);
+
   // Initialize Supabase and sign in anonymously
   try {
     await SupabaseRepository.instance.initialize();
@@ -139,13 +148,6 @@ Future<void> bootstrap(FutureOr<Widget> Function() builder) async {
       );
     },
   );
-
-  // Enable verbose logging for debugging (remove in production)
-  if (kDebugMode) {
-    await OneSignal.Debug.setLogLevel(OSLogLevel.verbose);
-  }
-  // Initialize with your OneSignal App ID
-  OneSignal.initialize(dotenv.env['ONESIGNAL_APP_ID']!);
 
   logger.i('App started successfully');
 }

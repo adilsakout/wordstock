@@ -1,10 +1,19 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "@supabase/supabase-js";
 
 const OPENAI_API_URL = "https://api.openai.com/v1/chat/completions";
 
+// The server picks the model and bounds the size of a request. The apps send at
+// most max_tokens 2000, for a quiz.
+const MODEL = "gpt-4o-mini";
+const DEFAULT_MAX_TOKENS = 1000;
+const MAX_TOKENS = 2000;
+const MAX_MESSAGES = 40;
+const MAX_CHARS = 60_000;
+const ROLES = ["system", "user", "assistant"];
+
 interface ChatRequest {
   messages: Array<{ role: string; content: string }>;
-  model?: string;
   max_tokens?: number;
   temperature?: number;
   stream?: boolean;
@@ -14,6 +23,21 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  // verify_jwt also lets the public anon key through, so ask for a user.
+  // Anonymous sign-ins count: that is how the apps sign in.
+  const token = req.headers.get("Authorization")?.replace(/^Bearer /i, "");
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+  );
+  const { data: { user } } = await supabase.auth.getUser(token ?? "");
+  if (!user) {
+    return new Response(JSON.stringify({ error: "Sign in required" }), {
+      status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
@@ -41,12 +65,26 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    if (
+      body.messages.length > MAX_MESSAGES ||
+      !body.messages.every((m) =>
+        ROLES.includes(m?.role) && typeof m.content === "string"
+      ) ||
+      body.messages.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS
+    ) {
+      return new Response(
+        JSON.stringify({ error: "messages are invalid or too long" }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
     const useStreaming = body.stream === true;
+    const maxTokens = Math.floor(Number(body.max_tokens)) || DEFAULT_MAX_TOKENS;
 
     const openaiPayload = {
-      model: body.model || "gpt-4o-mini",
-      messages: body.messages,
-      max_tokens: body.max_tokens || 1000,
+      model: MODEL,
+      messages: body.messages.map(({ role, content }) => ({ role, content })),
+      max_tokens: Math.min(Math.max(maxTokens, 1), MAX_TOKENS),
       temperature: body.temperature ?? 0.7,
       stream: useStreaming,
     };
