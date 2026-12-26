@@ -6,6 +6,13 @@ const ACTIVE_WITHIN_DAYS = 90;
 const KEEP_DAYS = 14;
 const PAGE = 1000; // The API never returns more rows than this.
 const DAY = 24 * 60 * 60 * 1000;
+// PostgREST puts `.in()` values in the URL. A page of UUID user ids overshoots
+// the hosted gateway limit (~16KB); a few hundred is already too many.
+const IN_CHUNK = 100;
+// sendWords only delivers unattempted rows from this window.
+const SEND_WINDOW_MS = 2 * 60 * 60 * 1000;
+// Rows about to become due may already sit in a sendWords fetch.
+const SEND_GRACE_MS = 5 * 60 * 1000;
 
 Deno.serve(async (req: Request) => {
   // verify_jwt also lets the public anon key through. Only the cron jobs may
@@ -55,19 +62,32 @@ Deno.serve(async (req: Request) => {
       if (page.length === 0) break;
 
       const rows: Planned[] = page.flatMap((user) => planFor(user, (words ?? []) as Word[], now));
-      // Upsert only conflicts on the same local_date. A rerun after the next
-      // time moved to another day, or after a timezone change, would otherwise
-      // leave both the old row and the new one eligible to send. Already-due
-      // rows stay: this planner never recreates a time that has passed.
-      const { error: replaceError } = await supabase
-        .from("word_notifications")
-        .delete()
-        .in("user_id", page.map((user) => user.user_id))
-        .is("attempted_at", null)
-        .gt("scheduled_at", now.toISOString());
-      if (replaceError) throw new Error(`replace: ${replaceError.message}`);
+      const userIds = page.map((user) => user.user_id);
+      // Cutoffs are taken per page so a long run does not delete rows that
+      // became due (and may already have been fetched by sendWords) after
+      // this job started.
+      const pageNow = Date.now();
+      const staleBefore = new Date(pageNow - SEND_WINDOW_MS).toISOString();
+      const liveUntil = new Date(pageNow + SEND_GRACE_MS).toISOString();
+
+      // Rows sendWords will never send still occupy (user_id, local_date,
+      // slot). Drop them first so a rerun can insert a replacement. They
+      // are already undeliverable, so a later insert failure loses nothing
+      // sendable.
+      for (let i = 0; i < userIds.length; i += IN_CHUNK) {
+        const { error: staleError } = await supabase
+          .from("word_notifications")
+          .delete()
+          .in("user_id", userIds.slice(i, i + IN_CHUNK))
+          .is("attempted_at", null)
+          .lte("scheduled_at", staleBefore);
+        if (staleError) throw new Error(`replace: ${staleError.message}`);
+      }
+
+      // Write the new plan before touching any still-sendable future row.
+      // ignoreDuplicates leaves an in-window due row (and a same-key future
+      // row) in place: those times have not been missed yet.
       for (let i = 0; i < rows.length; i += PAGE) {
-        // A second run on the same day adds nothing once the old row is gone.
         const { error: insertError } = await supabase
           .from("word_notifications")
           .upsert(rows.slice(i, i + PAGE), {
@@ -75,6 +95,35 @@ Deno.serve(async (req: Request) => {
             ignoreDuplicates: true,
           });
         if (insertError) throw new Error(`insert: ${insertError.message}`);
+      }
+
+      // Future rows whose local_date or type is no longer planned were left
+      // behind by a timezone change or a moved next occurrence. Remove them
+      // only after the insert so a failed write keeps the previous plan.
+      const keep = new Set(
+        rows.map((row) => `${row.user_id}|${row.local_date}|${row.notification_type}`),
+      );
+      const obsolete: string[] = [];
+      for (let i = 0; i < userIds.length; i += IN_CHUNK) {
+        const { data: existing, error: existingError } = await supabase
+          .from("word_notifications")
+          .select("id, user_id, local_date, notification_type")
+          .in("user_id", userIds.slice(i, i + IN_CHUNK))
+          .is("attempted_at", null)
+          .gt("scheduled_at", liveUntil);
+        if (existingError) throw new Error(`replace: ${existingError.message}`);
+        for (const row of existing ?? []) {
+          if (!keep.has(`${row.user_id}|${row.local_date}|${row.notification_type}`)) {
+            obsolete.push(row.id);
+          }
+        }
+      }
+      for (let i = 0; i < obsolete.length; i += IN_CHUNK) {
+        const { error: replaceError } = await supabase
+          .from("word_notifications")
+          .delete()
+          .in("id", obsolete.slice(i, i + IN_CHUNK));
+        if (replaceError) throw new Error(`replace: ${replaceError.message}`);
       }
 
       users += page.length;

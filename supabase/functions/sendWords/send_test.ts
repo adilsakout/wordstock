@@ -31,9 +31,9 @@ Deno.test("addresses the person by Supabase user id, on push only", () => {
   assertEquals("include_subscription_ids" in body, false);
 });
 
-Deno.test("also addresses a stored OneSignal id when the alias was never linked", () => {
+Deno.test("does not target a stored OneSignal id, which may belong to someone else", () => {
   const body = pushBody(due({}, { onesignal_id: "os1" }), "app");
-  assertEquals(body.include_aliases, { external_id: ["u1", "U1"], onesignal_id: ["os1"] });
+  assertEquals(body.include_aliases, { external_id: ["u1", "U1"] });
 });
 
 Deno.test("a new word uses the word and its meaning", () => {

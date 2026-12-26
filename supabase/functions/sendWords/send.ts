@@ -60,19 +60,16 @@ function content(row: Due): { heading: string; body: string } {
 
 export function pushBody(row: Due, appId: string) {
   const { heading, body } = content(row);
-  const aliases: Record<string, string[]> = {
-    // Both apps call OneSignal.login with the Supabase user id: Flutter in
-    // lowercase, the native app in capitals. OneSignal tells them apart.
-    external_id: [row.user_id.toLowerCase(), row.user_id.toUpperCase()],
-  };
-  // Restored sessions may never have called login, so the alias is missing.
-  // The stored OneSignal user id still finds those people.
-  if (row.user_profiles.onesignal_id) {
-    aliases.onesignal_id = [row.user_profiles.onesignal_id];
-  }
   return {
     app_id: appId,
-    include_aliases: aliases,
+    include_aliases: {
+      // Both apps call OneSignal.login with the Supabase user id: Flutter in
+      // lowercase, the native app in capitals. OneSignal tells them apart.
+      // Do not also target onesignal_id: include_aliases unions every alias,
+      // and a stored id can still belong to a previous account on the device
+      // if login never completed.
+      external_id: [row.user_id.toLowerCase(), row.user_id.toUpperCase()],
+    },
     target_channel: "push",
     headings: { en: heading },
     contents: { en: body },
