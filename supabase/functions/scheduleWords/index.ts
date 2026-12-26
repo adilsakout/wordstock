@@ -80,7 +80,16 @@ function getLocalDateStr(timezone: string, date: Date): string {
 
 const CHUNK_SIZE = 500;
 
-Deno.serve(async () => {
+Deno.serve(async (req: Request) => {
+  // verify_jwt also lets the public anon key through. Only the cron jobs may
+  // run this, and they send the service role key.
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (
+    !serviceKey ||
+    req.headers.get("Authorization") !== `Bearer ${serviceKey}`
+  ) {
+    return new Response("Forbidden", { status: 403 });
+  }
   console.log("🚀 Starting word scheduling function");
 
   const supabase = createClient(

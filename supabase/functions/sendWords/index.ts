@@ -186,7 +186,16 @@ function isTypeEnabled(settings: UserNotificationSettings, type: string): boolea
   }
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req: Request) => {
+  // verify_jwt also lets the public anon key through. Only the cron jobs may
+  // run this, and they send the service role key.
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (
+    !serviceKey ||
+    req.headers.get("Authorization") !== `Bearer ${serviceKey}`
+  ) {
+    return new Response("Forbidden", { status: 403 });
+  }
   const supabase: SupabaseClient = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
