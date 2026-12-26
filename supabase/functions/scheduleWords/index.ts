@@ -1,5 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js";
-import { type Planned, planFor, type Profile, type Word } from "./plan.ts";
+import { planFor, type Planned, type Profile, type Word } from "./plan.ts";
 
 // Only people seen this recently are written to. Raise it to reach more.
 const ACTIVE_WITHIN_DAYS = 90;
@@ -27,7 +27,8 @@ Deno.serve(async (req: Request) => {
 
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey);
   const now = new Date();
-  const daysAgo = (days: number) => new Date(now.getTime() - days * DAY).toISOString();
+  const daysAgo = (days: number) =>
+    new Date(now.getTime() - days * DAY).toISOString();
 
   try {
     const { error: cleanupError } = await supabase
@@ -61,7 +62,9 @@ Deno.serve(async (req: Request) => {
       const page = (data ?? []) as Profile[];
       if (page.length === 0) break;
 
-      const rows: Planned[] = page.flatMap((user) => planFor(user, (words ?? []) as Word[], now));
+      const rows: Planned[] = page.flatMap((user) =>
+        planFor(user, (words ?? []) as Word[], now)
+      );
       const userIds = page.map((user) => user.user_id);
       // Cutoffs are taken per page so a long run does not delete rows that
       // became due (and may already have been fetched by sendWords) after
@@ -86,34 +89,53 @@ Deno.serve(async (req: Request) => {
 
       // Write the new plan before touching any still-sendable future row.
       // ignoreDuplicates leaves an in-window due row (and a same-key future
-      // row) in place: those times have not been missed yet.
-      for (let i = 0; i < rows.length; i += PAGE) {
-        const { error: insertError } = await supabase
-          .from("word_notifications")
-          .upsert(rows.slice(i, i + PAGE), {
-            onConflict: "user_id,local_date,slot",
-            ignoreDuplicates: true,
-          });
-        if (insertError) throw new Error(`insert: ${insertError.message}`);
-      }
+      // row) in place: those times have not been missed yet. Conflict is on
+      // slot, which reminder types share, so a type change is skipped here.
+      const writePlan = async () => {
+        for (let i = 0; i < rows.length; i += PAGE) {
+          const { error: insertError } = await supabase
+            .from("word_notifications")
+            .upsert(rows.slice(i, i + PAGE), {
+              onConflict: "user_id,local_date,slot",
+              ignoreDuplicates: true,
+            });
+          if (insertError) throw new Error(`insert: ${insertError.message}`);
+        }
+      };
+      await writePlan();
 
-      // Future rows whose local_date or type is no longer planned were left
-      // behind by a timezone change or a moved next occurrence. Remove them
-      // only after the insert so a failed write keeps the previous plan.
-      const keep = new Set(
-        rows.map((row) => `${row.user_id}|${row.local_date}|${row.notification_type}`),
+      // Future rows whose local_date or type is no longer planned, or whose
+      // reminder time no longer matches, were left behind by a timezone
+      // change or a moved next occurrence. Remove them only after the insert
+      // so a failed write keeps the previous plan, then write again so a
+      // freed slot actually stores the replacement.
+      const plannedAt = new Map(
+        rows.map((
+          row,
+        ) => [
+          `${row.user_id}|${row.local_date}|${row.notification_type}`,
+          row.scheduled_at,
+        ]),
       );
       const obsolete: string[] = [];
       for (let i = 0; i < userIds.length; i += IN_CHUNK) {
         const { data: existing, error: existingError } = await supabase
           .from("word_notifications")
-          .select("id, user_id, local_date, notification_type")
+          .select("id, user_id, local_date, notification_type, scheduled_at")
           .in("user_id", userIds.slice(i, i + IN_CHUNK))
           .is("attempted_at", null)
           .gt("scheduled_at", liveUntil);
         if (existingError) throw new Error(`replace: ${existingError.message}`);
         for (const row of existing ?? []) {
-          if (!keep.has(`${row.user_id}|${row.local_date}|${row.notification_type}`)) {
+          const nextAt = plannedAt.get(
+            `${row.user_id}|${row.local_date}|${row.notification_type}`,
+          );
+          if (nextAt === undefined) {
+            obsolete.push(row.id);
+          } else if (
+            row.notification_type !== "new_word" &&
+            Date.parse(nextAt) !== Date.parse(row.scheduled_at)
+          ) {
             obsolete.push(row.id);
           }
         }
@@ -125,6 +147,7 @@ Deno.serve(async (req: Request) => {
           .in("id", obsolete.slice(i, i + IN_CHUNK));
         if (replaceError) throw new Error(`replace: ${replaceError.message}`);
       }
+      if (obsolete.length > 0) await writePlan();
 
       users += page.length;
       planned += rows.length;
